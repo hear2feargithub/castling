@@ -350,6 +350,16 @@ function stepExplosion() {
       return;
     }
     message = "DIRECT HIT ON " + victim.name + "!";
+    if (terra !== TERRAIN.easy) {
+      // a hit shifts the wind at once (guaranteed change of 5+) so the
+      // shooter can't repeat the same angle/power for a free follow-up
+      const old = wind;
+      do { wind = Math.round((Math.random() * 2 - 1) * 10); } while (Math.abs(wind - old) < 5);
+      windTimer = 4;
+      message += "  THE WIND SHIFTS!";
+      beep(880, 0.12, 0.09, null, 0.7, "triangle");
+      beep(1175, 0.3, 0.09, null, 0.83, "triangle");
+    }
     state = "pause";
     pauseTimer = 130;   // hold the hit message ~2 seconds
     return;
