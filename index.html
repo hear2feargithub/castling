@@ -608,11 +608,25 @@ function drawCastle(p) {
   }
 }
 
+// tiny white castle used as a hit-point pip
+function drawMiniCastle(x, y) {
+  ctx.fillStyle = C.white;
+  ctx.fillRect(x, y, 2, 2);         // crenellation teeth
+  ctx.fillRect(x + 4, y, 1, 2);
+  ctx.fillRect(x + 7, y, 2, 2);
+  ctx.fillRect(x, y + 2, 9, 5);     // body
+  ctx.fillStyle = C.black;
+  ctx.fillRect(x + 4, y + 5, 1, 2); // door
+}
+
 function drawHUD() {
   const p1 = players[0], p2 = players[1];
-  text("P1 " + "#".repeat(p1.hp), 4, 4, p1.color);
-  const hp2 = "#".repeat(p2.hp) + " " + (mode === 1 ? "CPU" : "P2");
-  text(hp2, W - 4 - textW(hp2), 4, p2.color);
+  text("P1", 4, 4, p1.color);
+  for (let i = 0; i < p1.hp; i++) drawMiniCastle(16 + i * 12, 3);
+  const lbl = mode === 1 ? "CPU" : "P2";
+  const lx = W - 4 - textW(lbl);
+  text(lbl, lx, 4, p2.color);
+  for (let i = 0; i < p2.hp; i++) drawMiniCastle(lx - 13 - i * 12, 3);
   const w = wind === 0 ? "WIND: CALM"
     : "WIND: " + (wind < 0 ? "<".repeat(Math.min(4, Math.ceil(-wind / 3))) : "") + " " + Math.abs(wind) + " "
       + (wind > 0 ? ">".repeat(Math.min(4, Math.ceil(wind / 3))) : "");
