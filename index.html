@@ -374,7 +374,7 @@ function aiTakeTurn() {
           + (Math.random() * 2 - 1) * ai.err;
   }
   angle = Math.max(20, Math.min(85, Math.round(angle)));
-  power = Math.max(20, Math.min(100, Math.round(power)));
+  power = Math.max(20, Math.min(99, Math.round(power)));
   ai.lastPower = power;
   ai.err = Math.max(2, ai.err * 0.6);   // gets scarier every shot
   fire(angle, power);
@@ -408,7 +408,7 @@ document.addEventListener("keydown", ev => {
   if (state !== "aim") return;
   if (mode === 1 && cur === 1) return;   // computer's turn, hands off
 
-  if (/^[0-9]$/.test(ev.key) && inputStr.length < 3) {
+  if (/^[0-9]$/.test(ev.key) && inputStr.length < 2) {
     inputStr += ev.key;
     beep(880, 0.04, 0.06);
   } else if (ev.key === "Backspace") {
@@ -423,8 +423,8 @@ document.addEventListener("keydown", ev => {
       if (n >= 0 && n <= 90) { pendingAngle = n; inputPhase = "power"; inputStr = ""; message = ""; beep(990, 0.05, 0.08); }
       else { inputStr = ""; message = "ANGLE MUST BE 0-90"; beep(110, 0.25, 0.12); }
     } else {
-      if (n >= 1 && n <= 100) { message = ""; fire(pendingAngle, n); }
-      else { inputStr = ""; message = "POWER MUST BE 1-100"; beep(110, 0.25, 0.12); }
+      if (n >= 1 && n <= 99) { message = ""; fire(pendingAngle, n); }
+      else { inputStr = ""; message = "POWER MUST BE 1-99"; beep(110, 0.25, 0.12); }
     }
   }
 });
