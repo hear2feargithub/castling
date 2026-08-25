@@ -87,6 +87,7 @@ let explosion = null;         // {x, y, frame, hitCastle: idx|-1}
 let winner = -1;
 let frame = 0;
 let pauseTimer = 0;           // frames to hold a result message on screen
+let messageTimer = 0;         // auto-clear countdown for timed messages (wind shift)
 let windTimer = 0;            // turns left before the wind re-rolls
 let turnNum = 0;              // turn counter within the current round
 
@@ -227,6 +228,8 @@ function beginTurn() {
     windTimer = 4;
     if (turnNum > 1) {
       message = "THE WIND SHIFTS!";
+      messageTimer = 240;   // ~4 seconds, then it clears on its own
+
       // two-note chime so the shift is heard as well as seen
       beep(880, 0.12, 0.09, null, 0, "triangle");
       beep(1175, 0.3, 0.09, null, 0.13, "triangle");
@@ -632,6 +635,7 @@ function loop() {
   if (state === "flight" && shell) stepFlight();
   if (state === "explode" && explosion) stepExplosion();
   if (state === "pause" && --pauseTimer <= 0) nextTurn();
+  if (messageTimer > 0 && --messageTimer === 0) message = "";
   if (state === "aim" && mode === 1 && cur === 1) {
     if (ai.think > 0) ai.think--;
     else aiTakeTurn();
