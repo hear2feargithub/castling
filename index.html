@@ -43,9 +43,9 @@
 // ---------- constants ----------
 const W = 420, H = 288;       // 1.5x the old 280x192: finer world pixels
 const GRAVITY = 150;          // px/s^2 (scaled with resolution: same trajectories)
-const WIND_ACC = 6;           // px/s^2 per unit of wind
+const WIND_ACC = 4;           // px/s^2 per unit of wind
 const POWER_SCALE = 3;        // velocity = power * POWER_SCALE
-const CASTLE_W = 24, CASTLE_H = 21;   // ~70% of former on-screen size
+const CASTLE_W = 20, CASTLE_H = 17;
 const CRATER_R = 10;
 
 // Apple II hi-res inspired palette
@@ -149,23 +149,32 @@ function fanfare() {
 }
 
 // ---------- terrain ----------
+// harder CPU also means more dramatic mountains between the castles
+const TERRAIN = {
+  easy:   { disp: 75,  decay: 0.55, min: 22, max: 170, e0: 45, e1: 90 },
+  normal: { disp: 112, decay: 0.58, min: 22, max: 225, e0: 45, e1: 105 },
+  hard:   { disp: 155, decay: 0.62, min: 50, max: 240, e0: 90, e1: 130 },
+};
+let terra = TERRAIN.normal;   // 2-player games always use normal
+
 function genTerrain() {
   const h = new Array(W);
-  h[0] = 45 + Math.random() * 105;
-  h[W - 1] = 45 + Math.random() * 105;
+  h[0] = terra.e0 + Math.random() * terra.e1;
+  h[W - 1] = terra.e0 + Math.random() * terra.e1;
   (function mid(l, r, disp) {
     if (r - l < 2) return;
     const m = (l + r) >> 1;
     h[m] = (h[l] + h[r]) / 2 + (Math.random() * 2 - 1) * disp;
-    mid(l, m, disp * 0.58);
-    mid(m, r, disp * 0.58);
-  })(0, W - 1, 112);
-  for (let i = 0; i < W; i++) h[i] = Math.max(22, Math.min(225, h[i]));
+    mid(l, m, disp * terra.decay);
+    mid(m, r, disp * terra.decay);
+  })(0, W - 1, terra.disp);
+  for (let i = 0; i < W; i++) h[i] = Math.max(terra.min, Math.min(terra.max, h[i]));
 
-  // flat pads for the castles, at whatever elevation the terrain rolled
-  const PAD = 50;
-  const padL = Math.max(33, Math.min(180, h[30]));
-  const padR = Math.max(33, Math.min(180, h[W - 31]));
+  // flat pads for the castles; elevation gets an extra random offset so the
+  // two sides rarely sit at similar heights
+  const PAD = 36;
+  const padL = Math.max(30, Math.min(210, h[18] + (Math.random() * 2 - 1) * 40));
+  const padR = Math.max(30, Math.min(210, h[W - 19] + (Math.random() * 2 - 1) * 40));
   for (let i = 0; i <= PAD; i++) h[i] = padL;
   for (let i = W - 1 - PAD; i < W; i++) h[i] = padR;
   // smooth the pad shoulders a little
@@ -211,10 +220,10 @@ function startGame() {
 
 function beginTurn() {
   turnNum++;
-  // wind holds for 4 turns (2 shots per player) before re-rolling
+  // wind holds for 6 turns (3 shots per player) before re-rolling
   if (windTimer <= 0) {
     wind = Math.round((Math.random() * 2 - 1) * 10);
-    windTimer = 4;
+    windTimer = 6;
     if (turnNum > 1) message = "THE WIND SHIFTS!";
   }
   windTimer--;
@@ -381,13 +390,13 @@ document.addEventListener("keydown", ev => {
   }
   if (state === "title") {
     if (ev.key === "1") { mode = 1; scores = [0, 0]; state = "diff"; beep(660, 0.06, 0.08); }
-    if (ev.key === "2") { mode = 2; scores = [0, 0]; beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "2") { mode = 2; scores = [0, 0]; terra = TERRAIN.normal; beep(660, 0.06, 0.08); startGame(); }
     return;
   }
   if (state === "diff") {
-    if (ev.key === "1") { ai.err0 = 35; beep(660, 0.06, 0.08); startGame(); }
-    if (ev.key === "2") { ai.err0 = 18; beep(660, 0.06, 0.08); startGame(); }
-    if (ev.key === "3") { ai.err0 = 7;  beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "1") { ai.err0 = 35; terra = TERRAIN.easy;   beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "2") { ai.err0 = 18; terra = TERRAIN.normal; beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "3") { ai.err0 = 7;  terra = TERRAIN.hard;   beep(660, 0.06, 0.08); startGame(); }
     return;
   }
   if (state === "gameover") {
@@ -493,26 +502,26 @@ function drawCastle(p) {
   ctx.fillStyle = p.color;
   if (p.hp <= 0) {
     // rubble
-    ctx.fillRect(x + 2, y + CASTLE_H - 5, 6, 5);
-    ctx.fillRect(x + 10, y + CASTLE_H - 3, 5, 3);
-    ctx.fillRect(x + 17, y + CASTLE_H - 6, 5, 6);
+    ctx.fillRect(x + 1, y + CASTLE_H - 4, 5, 4);
+    ctx.fillRect(x + 8, y + CASTLE_H - 3, 4, 3);
+    ctx.fillRect(x + 14, y + CASTLE_H - 5, 5, 5);
     return;
   }
   const frac = p.hp / 3;
   const bh = Math.round(CASTLE_H * (0.55 + 0.45 * frac));   // body shrinks as it crumbles
   const by = y + CASTLE_H - bh;
   // towers
-  ctx.fillRect(x, by, 6, bh);
-  ctx.fillRect(x + CASTLE_W - 6, by, 6, bh);
+  ctx.fillRect(x, by, 5, bh);
+  ctx.fillRect(x + CASTLE_W - 5, by, 5, bh);
   // wall between towers
-  ctx.fillRect(x + 6, by + 4, CASTLE_W - 12, bh - 4);
+  ctx.fillRect(x + 5, by + 3, CASTLE_W - 10, bh - 3);
   if (p.hp === 3) {
     // crenellations
     for (let i = 0; i < CASTLE_W; i += 4) ctx.fillRect(x + i, by - 3, 2, 3);
   }
   // door
   ctx.fillStyle = C.black;
-  ctx.fillRect(x + CASTLE_W / 2 - 2, y + CASTLE_H - 6, 4, 6);
+  ctx.fillRect(x + CASTLE_W / 2 - 2, y + CASTLE_H - 5, 4, 5);
   // cannon barrel: previews the angle being typed, else the last-used angle
   const rad = barrelAngle(p) * Math.PI / 180;
   ctx.fillStyle = C.white;
@@ -576,9 +585,9 @@ function drawDiff() {
   ctx.fillStyle = C.black;
   ctx.fillRect(0, 0, W, H);
   textCenter("SELECT DIFFICULTY", 90, C.white);
-  textCenter("1) EASY", 126, C.green);
-  textCenter("2) NORMAL", 144, C.orange);
-  textCenter("3) HARD", 162, C.violet);
+  textCenter("1) EASY    ROLLING HILLS", 126, C.green);
+  textCenter("2) NORMAL  RUGGED TERRAIN", 144, C.orange);
+  textCenter("3) HARD    TOWERING PEAKS", 162, C.violet);
 }
 
 function drawGame() {
