@@ -90,6 +90,62 @@ let pauseTimer = 0;           // frames to hold a result message on screen
 
 const ai = { err: 18, err0: 18, lastPower: 0, lastImpactX: null, think: 0 };
 
+let scores = [0, 0];          // round wins; reset when you return to the menu
+let soundOn = true;
+
+// ---------- sound: WebAudio square-wave beeps & noise, very Apple II ----------
+let AC = null, whistle = null;
+function audio() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state === "suspended") AC.resume();
+  return AC;
+}
+function beep(freq, dur, vol, slideTo, when, type) {
+  if (!soundOn) return;
+  const ac = audio(), t = ac.currentTime + (when || 0);
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || "square";
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(ac.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function boom(dur, vol) {
+  if (!soundOn) return;
+  const ac = audio(), n = Math.floor(ac.sampleRate * dur);
+  const buf = ac.createBuffer(1, n, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) * (1 - i / n);
+  const s = ac.createBufferSource(); s.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900;
+  const g = ac.createGain(); g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(ac.destination);
+  s.start();
+}
+function startWhistle() {
+  if (!soundOn) return;
+  const ac = audio();
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "triangle"; o.frequency.value = 950;
+  g.gain.value = 0.045;
+  o.connect(g); g.connect(ac.destination); o.start();
+  whistle = { o: o, g: g };
+}
+function stopWhistle() {
+  if (!whistle) return;
+  try {
+    const t = audio().currentTime;
+    whistle.g.gain.setTargetAtTime(0.0001, t, 0.02);
+    whistle.o.stop(t + 0.1);
+  } catch (e) {}
+  whistle = null;
+}
+function fanfare() {
+  [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.16, 0.14, null, 0.45 + i * 0.14));
+}
+
 // ---------- terrain ----------
 function genTerrain() {
   const h = new Array(W);
@@ -170,14 +226,18 @@ function fire(angle, power) {
   trailCtx[cur].clearRect(0, 0, W, H);   // your old trail clears when you fire again
   const rad = angle * Math.PI / 180;
   const v = power * POWER_SCALE;
+  // launch from the tip of the cannon barrel
   shell = {
-    x: p.x + CASTLE_W / 2 + p.dir * 10,
-    y: p.topY - 4,
+    x: p.x + CASTLE_W / 2 + Math.cos(rad) * 13 * p.dir,
+    y: p.topY - 2 - Math.sin(rad) * 13,
     vx: Math.cos(rad) * v * p.dir,
     vy: -Math.sin(rad) * v,
     dist: 0,
     time: 0,
   };
+  beep(140, 0.22, 0.18, 60);
+  boom(0.12, 0.15);
+  startWhistle();
   state = "flight";
 }
 
@@ -186,6 +246,8 @@ function castleRect(p) {
 }
 
 function stepFlight() {
+  // falling-bomb whistle: pitch drops as the shell descends
+  if (whistle) whistle.o.frequency.value = Math.max(200, Math.min(1200, 600 - shell.vy * 1.6));
   const sub = 4, dt = 1 / 60 / sub;
   for (let s = 0; s < sub; s++) {
     const ox = shell.x, oy = shell.y;
@@ -205,6 +267,7 @@ function stepFlight() {
     // off the sides = lost shot
     if (shell.x < -15 || shell.x > W + 15 || shell.time > 20) {
       recordAiImpact(shell.x);
+      stopWhistle();
       message = "OFF SCREEN!";
       shell = null;
       state = "pause";
@@ -218,6 +281,9 @@ function stepFlight() {
       const r = castleRect(players[i]);
       if (shell.x >= r.x && shell.x <= r.x + r.w && shell.y >= r.y && shell.y <= r.y + r.h) {
         recordAiImpact(shell.x);
+        stopWhistle();
+        boom(0.5, 0.35);
+        beep(220, 0.4, 0.15, 55);
         explosion = { x: shell.x, y: shell.y, frame: 0, hitCastle: i };
         shell = null;
         state = "explode";
@@ -228,6 +294,8 @@ function stepFlight() {
     // terrain hit
     if (shell.y >= surfaceY(shell.x)) {
       recordAiImpact(shell.x);
+      stopWhistle();
+      boom(0.35, 0.25);
       explosion = { x: shell.x, y: shell.y, frame: 0, hitCastle: -1 };
       shell = null;
       state = "explode";
@@ -247,6 +315,8 @@ function stepExplosion() {
     crater(e.x, e.y, CRATER_R);
     if (victim.hp <= 0) {
       winner = 1 - e.hitCastle;
+      scores[winner]++;
+      fanfare();
       state = "gameover";
       return;
     }
@@ -293,19 +363,25 @@ function aiTakeTurn() {
 document.addEventListener("keydown", ev => {
   if (["Backspace", "Enter", " "].includes(ev.key)) ev.preventDefault();
 
+  if (ev.key === "m" || ev.key === "M") {
+    soundOn = !soundOn;
+    if (!soundOn) stopWhistle(); else beep(660, 0.06, 0.08);
+    return;
+  }
   if (state === "title") {
-    if (ev.key === "1") { mode = 1; state = "diff"; }
-    if (ev.key === "2") { mode = 2; startGame(); }
+    if (ev.key === "1") { mode = 1; scores = [0, 0]; state = "diff"; beep(660, 0.06, 0.08); }
+    if (ev.key === "2") { mode = 2; scores = [0, 0]; beep(660, 0.06, 0.08); startGame(); }
     return;
   }
   if (state === "diff") {
-    if (ev.key === "1") { ai.err0 = 35; startGame(); }
-    if (ev.key === "2") { ai.err0 = 18; startGame(); }
-    if (ev.key === "3") { ai.err0 = 7;  startGame(); }
+    if (ev.key === "1") { ai.err0 = 35; beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "2") { ai.err0 = 18; beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "3") { ai.err0 = 7;  beep(660, 0.06, 0.08); startGame(); }
     return;
   }
   if (state === "gameover") {
-    if (ev.key === "Enter" || ev.key === " ") state = "title";
+    if (ev.key === "Enter" || ev.key === " ") { beep(660, 0.06, 0.08); startGame(); }
+    if (ev.key === "t" || ev.key === "T") state = "title";
     return;
   }
   if (state !== "aim") return;
@@ -313,16 +389,18 @@ document.addEventListener("keydown", ev => {
 
   if (/^[0-9]$/.test(ev.key) && inputStr.length < 3) {
     inputStr += ev.key;
+    beep(880, 0.04, 0.06);
   } else if (ev.key === "Backspace") {
     inputStr = inputStr.slice(0, -1);
+    beep(440, 0.04, 0.06);
   } else if (ev.key === "Enter" && inputStr.length > 0) {
     const n = parseInt(inputStr, 10);
     if (inputPhase === "angle") {
-      if (n >= 0 && n <= 90) { pendingAngle = n; inputPhase = "power"; inputStr = ""; message = ""; }
-      else { inputStr = ""; message = "ANGLE MUST BE 0-90"; }
+      if (n >= 0 && n <= 90) { pendingAngle = n; inputPhase = "power"; inputStr = ""; message = ""; beep(990, 0.05, 0.08); }
+      else { inputStr = ""; message = "ANGLE MUST BE 0-90"; beep(110, 0.25, 0.12); }
     } else {
       if (n >= 1 && n <= 100) { message = ""; fire(pendingAngle, n); }
-      else { inputStr = ""; message = "POWER MUST BE 1-100"; }
+      else { inputStr = ""; message = "POWER MUST BE 1-100"; beep(110, 0.25, 0.12); }
     }
   }
 });
@@ -353,7 +431,8 @@ const FONT = {
   "?":[0x0E,0x11,0x01,0x02,0x04,0x00,0x04], "!":[0x04,0x04,0x04,0x04,0x04,0x00,0x04],
   ".":[0x00,0x00,0x00,0x00,0x00,0x0C,0x0C], ",":[0x00,0x00,0x00,0x00,0x0C,0x04,0x08],
   ":":[0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00], "+":[0x00,0x04,0x04,0x1F,0x04,0x04,0x00],
-  "-":[0x00,0x00,0x00,0x0E,0x00,0x00,0x00], "<":[0x02,0x04,0x08,0x10,0x08,0x04,0x02],
+  "-":[0x00,0x00,0x00,0x0E,0x00,0x00,0x00], "=":[0x00,0x00,0x1F,0x00,0x1F,0x00,0x00],
+  "<":[0x02,0x04,0x08,0x10,0x08,0x04,0x02],
   ">":[0x08,0x04,0x02,0x01,0x02,0x04,0x08], "#":[0x0A,0x0A,0x1F,0x0A,0x1F,0x0A,0x0A],
   "*":[0x00,0x04,0x15,0x0E,0x15,0x04,0x00], "'":[0x04,0x04,0x08,0x00,0x00,0x00,0x00],
   "_":[0x00,0x00,0x00,0x00,0x00,0x00,0x1F], "/":[0x01,0x01,0x02,0x04,0x08,0x10,0x10],
@@ -389,6 +468,15 @@ function drawTerrain() {
   }
 }
 
+function barrelAngle(p) {
+  if (state === "aim" && players[cur] === p && !(mode === 1 && cur === 1)) {
+    if (inputPhase === "power") return pendingAngle;
+    const n = parseInt(inputStr, 10);
+    if (!isNaN(n) && n >= 0 && n <= 90) return n;
+  }
+  return p.lastAngle;
+}
+
 function drawCastle(p) {
   const x = p.x, y = p.topY;
   ctx.fillStyle = p.color;
@@ -414,8 +502,8 @@ function drawCastle(p) {
   // door
   ctx.fillStyle = C.black;
   ctx.fillRect(x + CASTLE_W / 2 - 2, y + CASTLE_H - 6, 4, 6);
-  // cannon barrel at last-used angle
-  const rad = p.lastAngle * Math.PI / 180;
+  // cannon barrel: previews the angle being typed, else the last-used angle
+  const rad = barrelAngle(p) * Math.PI / 180;
   ctx.fillStyle = C.white;
   for (let i = 2; i < 12; i++) {
     ctx.fillRect(
@@ -470,6 +558,7 @@ function drawTitle() {
   textCenter("1) ONE PLAYER VS COMPUTER", 160, C.orange);
   textCenter("2) TWO PLAYERS", 178, C.orange);
   textCenter("SET ANGLE + POWER. MIND THE WIND.", 210, C.blue);
+  textCenter("M TOGGLES SOUND", 232, C.violet);
 }
 
 function drawDiff() {
@@ -498,10 +587,11 @@ function drawGame() {
   if (explosion) drawExplosion();
   if (state === "gameover") {
     ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, 96, W, 72);
-    textCenter(players[1 - winner].name + "'S CASTLE HAS FALLEN!", 112, C.orange);
-    textCenter(players[winner].name + " IS VICTORIOUS!", 130, C.white);
-    textCenter("PRESS ENTER", 148, C.blue);
+    ctx.fillRect(0, 88, W, 92);
+    textCenter(players[1 - winner].name + "'S CASTLE HAS FALLEN!", 96, C.orange);
+    textCenter(players[winner].name + " IS VICTORIOUS!", 114, C.white);
+    textCenter("SCORE  P1 " + scores[0] + " - " + scores[1] + " " + (mode === 1 ? "CPU" : "P2"), 136, C.green);
+    textCenter("ENTER = NEXT ROUND    T = MENU", 158, C.blue);
   }
 }
 

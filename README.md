@@ -12,10 +12,15 @@ Open `index.html` in any browser. No install, no build, no dependencies.
 - **Title screen:** press `1` for one player vs. the computer (then pick a
   difficulty), or `2` for hot-seat two player.
 - **Your turn:** type an angle (0-90), press Enter, then a power (1-100),
-  press Enter. Backspace to correct.
+  press Enter. Backspace to correct. The cannon barrel swings to preview
+  the angle as you type, and the shell launches from its tip.
 - Wind changes every turn and is shown at the top of the screen.
 - Craters are permanent; three direct hits destroy a castle. Yes, you can
   hit your own castle.
+- After a win, Enter starts the next round and the score carries across
+  rounds; `T` returns to the menu (which resets the score).
+- `M` toggles sound (square-wave beeps, a falling-bomb whistle, noise-burst
+  explosions, and a victory fanfare, all WebAudio).
 
 ## Tech notes
 
