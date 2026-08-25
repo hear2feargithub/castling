@@ -416,8 +416,9 @@ document.addEventListener("keydown", ev => {
   if (state !== "aim") return;
   if (mode === 1 && cur === 1) return;   // computer's turn, hands off
 
-  if (/^[0-9]$/.test(ev.key) && inputStr.length < 2) {
-    inputStr += ev.key;
+  if (/^[0-9]$/.test(ev.key)) {
+    // typing past 2 digits starts a fresh entry instead of being ignored
+    inputStr = inputStr.length < 2 ? inputStr + ev.key : ev.key;
     beep(880, 0.04, 0.06);
   } else if (ev.key === "Backspace") {
     inputStr = inputStr.slice(0, -1);
