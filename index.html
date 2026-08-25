@@ -414,8 +414,11 @@ document.addEventListener("keydown", ev => {
   } else if (ev.key === "Backspace") {
     inputStr = inputStr.slice(0, -1);
     beep(440, 0.04, 0.06);
-  } else if (ev.key === "Enter" && inputStr.length > 0) {
-    const n = parseInt(inputStr, 10);
+  } else if (ev.key === "Enter") {
+    // empty input reuses your previous shot's value (shown in the prompt)
+    const p = players[cur];
+    const n = inputStr.length > 0 ? parseInt(inputStr, 10)
+            : (inputPhase === "angle" ? p.lastAngle : p.lastPower);
     if (inputPhase === "angle") {
       if (n >= 0 && n <= 90) { pendingAngle = n; inputPhase = "power"; inputStr = ""; message = ""; beep(990, 0.05, 0.08); }
       else { inputStr = ""; message = "ANGLE MUST BE 0-90"; beep(110, 0.25, 0.12); }
@@ -550,9 +553,9 @@ function drawPrompt() {
   if (mode === 1 && cur === 1) {
     textCenter("COMPUTER IS AIMING...", 16, p.color);
   } else if (inputPhase === "angle") {
-    text(p.name + "  ANGLE? " + inputStr + blink, 4, 16, p.color);
+    text(p.name + "  ANGLE (" + p.lastAngle + ")? " + inputStr + blink, 4, 16, p.color);
   } else {
-    text(p.name + "  ANGLE " + pendingAngle + "  POWER? " + inputStr + blink, 4, 16, p.color);
+    text(p.name + "  ANGLE " + pendingAngle + "  POWER (" + p.lastPower + ")? " + inputStr + blink, 4, 16, p.color);
   }
   if (message) textCenter(message, 28, C.white);
 }
