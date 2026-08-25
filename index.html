@@ -149,6 +149,51 @@ function fanfare() {
   [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.16, 0.14, null, 0.45 + i * 0.14));
 }
 
+// ---------- title music: a looping square+triangle chiptune in A minor ----------
+const MELODY = [   // 32 eighth-note steps, 0 = rest
+  440, 0, 523, 659,  880, 784, 659, 523,  587, 659, 698, 659,  587, 523, 494, 392,
+  440, 0, 523, 659,  880, 784, 659, 523,  587, 698, 659, 587,  523, 494, 440, 0,
+];
+const BASS = [     // one note per quarter (2 steps)
+  110, 110, 110, 110,  87.3, 87.3, 98, 98,  110, 110, 110, 110,  87.3, 98, 110, 110,
+];
+const MUSIC_STEP = 0.21;
+let music = null;
+
+function startMusic() {
+  if (!soundOn || music) return;
+  const ac = audio();
+  const g = ac.createGain();
+  g.gain.value = 1;
+  g.connect(ac.destination);
+  music = { g: g, step: 0, next: ac.currentTime + 0.05 };
+}
+function stopMusic() {
+  if (!music) return;
+  try { music.g.disconnect(); } catch (e) {}
+  music = null;
+}
+function musicNote(freq, t, dur, vol, type) {
+  const ac = audio();
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(music.g);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function tickMusic() {   // schedule a little ahead of the playhead each frame
+  const ac = audio();
+  while (music.next < ac.currentTime + 0.4) {
+    const i = music.step % MELODY.length;
+    if (MELODY[i]) musicNote(MELODY[i], music.next, MUSIC_STEP * 0.9, 0.05, "square");
+    if (i % 2 === 0 && BASS[i / 2]) musicNote(BASS[i / 2], music.next, MUSIC_STEP * 1.8, 0.07, "triangle");
+    music.step++;
+    music.next += MUSIC_STEP;
+  }
+}
+
 // ---------- terrain ----------
 // harder CPU also means more dramatic mountains between the castles
 const TERRAIN = {
@@ -202,6 +247,7 @@ function crater(cx, cy, r) {
 
 // ---------- game setup ----------
 function startGame() {
+  stopMusic();
   genTerrain();
   players = [
     { x: 12,               hp: 3, color: C.violet, dir: 1,  name: "PLAYER 1", lastAngle: 45, lastPower: 60 },
@@ -404,9 +450,16 @@ document.addEventListener("keydown", ev => {
 
   if (ev.key === "m" || ev.key === "M") {
     soundOn = !soundOn;
-    if (!soundOn) stopWhistle(); else beep(660, 0.06, 0.08);
+    if (!soundOn) { stopWhistle(); stopMusic(); }
+    else {
+      beep(660, 0.06, 0.08);
+      if (state === "title" || state === "diff") startMusic();
+    }
     return;
   }
+  // browsers only allow audio after a user gesture, so the title tune
+  // starts on the first keypress (or click, below)
+  if (state === "title" || state === "diff") startMusic();
   if (state === "title") {
     if (ev.key === "1") { mode = 1; scores = [0, 0]; state = "diff"; beep(660, 0.06, 0.08); }
     if (ev.key === "2") { mode = 2; scores = [0, 0]; terra = TERRAIN.normal; beep(660, 0.06, 0.08); startGame(); }
@@ -420,7 +473,7 @@ document.addEventListener("keydown", ev => {
   }
   if (state === "gameover") {
     if (ev.key === "Enter" || ev.key === " ") { beep(660, 0.06, 0.08); startGame(); }
-    if (ev.key === "t" || ev.key === "T") state = "title";
+    if (ev.key === "t" || ev.key === "T") { state = "title"; startMusic(); }
     return;
   }
   if (state !== "aim") return;
@@ -642,10 +695,18 @@ function drawGame() {
   }
 }
 
+document.addEventListener("mousedown", () => {
+  if (state === "title" || state === "diff") startMusic();
+});
+
 // ---------- main loop ----------
 genTerrain();   // backdrop for the title screen
 function loop() {
   frame++;
+  if (music) {
+    if (state === "title" || state === "diff") tickMusic();
+    else stopMusic();
+  }
   tctx.clearRect(0, 0, tcv.width, tcv.height);
   if (state === "flight" && shell) stepFlight();
   if (state === "explode" && explosion) stepExplosion();
