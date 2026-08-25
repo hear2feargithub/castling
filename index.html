@@ -87,6 +87,8 @@ let explosion = null;         // {x, y, frame, hitCastle: idx|-1}
 let winner = -1;
 let frame = 0;
 let pauseTimer = 0;           // frames to hold a result message on screen
+let windTimer = 0;            // turns left before the wind re-rolls
+let turnNum = 0;              // turn counter within the current round
 
 const ai = { err: 18, err0: 18, lastPower: 0, lastImpactX: null, think: 0 };
 
@@ -201,12 +203,21 @@ function startGame() {
   ai.lastImpactX = null;
   winner = -1;
   message = "";
+  windTimer = 0;
+  turnNum = 0;
   beginTurn();
   state = "aim";
 }
 
 function beginTurn() {
-  wind = Math.round((Math.random() * 2 - 1) * 10);
+  turnNum++;
+  // wind holds for 4 turns (2 shots per player) before re-rolling
+  if (windTimer <= 0) {
+    wind = Math.round((Math.random() * 2 - 1) * 10);
+    windTimer = 4;
+    if (turnNum > 1) message = "THE WIND SHIFTS!";
+  }
+  windTimer--;
   inputPhase = "angle";
   inputStr = "";
   if (mode === 1 && cur === 1) ai.think = 80;   // computer "thinking" delay

@@ -14,7 +14,8 @@ Open `index.html` in any browser. No install, no build, no dependencies.
 - **Your turn:** type an angle (0-90), press Enter, then a power (1-100),
   press Enter. Backspace to correct. The cannon barrel swings to preview
   the angle as you type, and the shell launches from its tip.
-- Wind changes every turn and is shown at the top of the screen.
+- Wind is shown at the top of the screen and holds steady for two full
+  rounds of shots (two per player) before it shifts.
 - Craters are permanent; three direct hits destroy a castle. Yes, you can
   hit your own castle.
 - After a win, Enter starts the next round and the score carries across
