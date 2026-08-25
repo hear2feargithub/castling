@@ -11,28 +11,42 @@
     display: flex; align-items: center; justify-content: center;
     flex-direction: column;
   }
-  canvas {
+  #screen {
+    position: relative;
     width: min(96vw, 1120px);
+    border: 2px solid #333;
+    font-size: 0;
+  }
+  canvas {
+    width: 100%;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
-    border: 2px solid #333;
+  }
+  #text {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
   }
   p { color: #555; font-family: monospace; font-size: 12px; margin-top: 8px; }
 </style>
 </head>
 <body>
-<canvas id="game" width="280" height="192"></canvas>
+<div id="screen">
+  <canvas id="game" width="420" height="288"></canvas>
+  <canvas id="text" width="560" height="384"></canvas>
+</div>
 <p>CASTLING &mdash; type numbers, press ENTER</p>
 <script>
 "use strict";
 
 // ---------- constants ----------
-const W = 280, H = 192;
-const GRAVITY = 100;          // px/s^2
-const WIND_ACC = 4;           // px/s^2 per unit of wind
-const POWER_SCALE = 2;        // velocity = power * POWER_SCALE
-const CASTLE_W = 24, CASTLE_H = 20;
-const CRATER_R = 7;
+const W = 420, H = 288;       // 1.5x the old 280x192: finer world pixels
+const GRAVITY = 150;          // px/s^2 (scaled with resolution: same trajectories)
+const WIND_ACC = 6;           // px/s^2 per unit of wind
+const POWER_SCALE = 3;        // velocity = power * POWER_SCALE
+const CASTLE_W = 24, CASTLE_H = 21;   // ~70% of former on-screen size
+const CRATER_R = 10;
 
 // Apple II hi-res inspired palette
 const C = {
@@ -47,6 +61,10 @@ const C = {
 const cv = document.getElementById("game");
 const ctx = cv.getContext("2d");
 ctx.imageSmoothingEnabled = false;
+
+// text overlay at 2x resolution: glyphs are half the apparent size but stay crisp
+const tcv = document.getElementById("text");
+const tctx = tcv.getContext("2d");
 
 // per-player persistent trail layers
 const trailCv = [document.createElement("canvas"), document.createElement("canvas")];
@@ -68,31 +86,33 @@ let shell = null;             // {x, y, vx, vy, dist}
 let explosion = null;         // {x, y, frame, hitCastle: idx|-1}
 let winner = -1;
 let frame = 0;
+let pauseTimer = 0;           // frames to hold a result message on screen
 
 const ai = { err: 18, err0: 18, lastPower: 0, lastImpactX: null, think: 0 };
 
 // ---------- terrain ----------
 function genTerrain() {
   const h = new Array(W);
-  h[0] = 30 + Math.random() * 70;
-  h[W - 1] = 30 + Math.random() * 70;
+  h[0] = 45 + Math.random() * 105;
+  h[W - 1] = 45 + Math.random() * 105;
   (function mid(l, r, disp) {
     if (r - l < 2) return;
     const m = (l + r) >> 1;
     h[m] = (h[l] + h[r]) / 2 + (Math.random() * 2 - 1) * disp;
     mid(l, m, disp * 0.58);
     mid(m, r, disp * 0.58);
-  })(0, W - 1, 75);
-  for (let i = 0; i < W; i++) h[i] = Math.max(15, Math.min(150, h[i]));
+  })(0, W - 1, 112);
+  for (let i = 0; i < W; i++) h[i] = Math.max(22, Math.min(225, h[i]));
 
   // flat pads for the castles, at whatever elevation the terrain rolled
-  const padL = Math.max(22, Math.min(120, h[20]));
-  const padR = Math.max(22, Math.min(120, h[W - 21]));
-  for (let i = 0; i <= 38; i++) h[i] = padL;
-  for (let i = W - 39; i < W; i++) h[i] = padR;
+  const PAD = 50;
+  const padL = Math.max(33, Math.min(180, h[30]));
+  const padR = Math.max(33, Math.min(180, h[W - 31]));
+  for (let i = 0; i <= PAD; i++) h[i] = padL;
+  for (let i = W - 1 - PAD; i < W; i++) h[i] = padR;
   // smooth the pad shoulders a little
-  for (let i = 39; i < 50; i++) h[i] = padL + (h[50] - padL) * (i - 38) / 12;
-  for (let i = W - 50; i < W - 39; i++) h[i] = padR + (h[W - 51] - padR) * (W - 39 - i) / 12;
+  for (let i = PAD + 1; i < PAD + 18; i++) h[i] = padL + (h[PAD + 18] - padL) * (i - PAD) / 18;
+  for (let i = W - PAD - 18; i < W - 1 - PAD; i++) h[i] = padR + (h[W - PAD - 19] - padR) * (W - 1 - PAD - i) / 18;
   heights = h;
 }
 
@@ -115,8 +135,8 @@ function crater(cx, cy, r) {
 function startGame() {
   genTerrain();
   players = [
-    { x: 8,               hp: 3, color: C.violet, dir: 1,  name: "PLAYER 1", lastAngle: 45, lastPower: 60 },
-    { x: W - 8 - CASTLE_W, hp: 3, color: C.orange, dir: -1, name: mode === 1 ? "COMPUTER" : "PLAYER 2", lastAngle: 45, lastPower: 60 },
+    { x: 12,               hp: 3, color: C.violet, dir: 1,  name: "PLAYER 1", lastAngle: 45, lastPower: 60 },
+    { x: W - 12 - CASTLE_W, hp: 3, color: C.orange, dir: -1, name: mode === 1 ? "COMPUTER" : "PLAYER 2", lastAngle: 45, lastPower: 60 },
   ];
   players.forEach(p => p.topY = surfaceY(p.x + CASTLE_W / 2) - CASTLE_H);
   trailCtx.forEach(t => t.clearRect(0, 0, W, H));
@@ -151,8 +171,8 @@ function fire(angle, power) {
   const rad = angle * Math.PI / 180;
   const v = power * POWER_SCALE;
   shell = {
-    x: p.x + CASTLE_W / 2 + p.dir * 8,
-    y: p.topY - 3,
+    x: p.x + CASTLE_W / 2 + p.dir * 10,
+    y: p.topY - 4,
     vx: Math.cos(rad) * v * p.dir,
     vy: -Math.sin(rad) * v,
     dist: 0,
@@ -176,8 +196,8 @@ function stepFlight() {
     shell.time += dt;
     shell.dist += Math.hypot(shell.x - ox, shell.y - oy);
 
-    // dashed trail: 3px on, 3px off
-    if (Math.floor(shell.dist / 3) % 2 === 0 && shell.y >= 0) {
+    // dashed trail: 4px on, 4px off
+    if (Math.floor(shell.dist / 4) % 2 === 0 && shell.y >= 0) {
       trailCtx[cur].fillStyle = players[cur].color;
       trailCtx[cur].fillRect(Math.round(shell.x), Math.round(shell.y), 1, 1);
     }
@@ -187,10 +207,11 @@ function stepFlight() {
       recordAiImpact(shell.x);
       message = "OFF SCREEN!";
       shell = null;
-      nextTurn();
+      state = "pause";
+      pauseTimer = 90;
       return;
     }
-    if (shell.y < -400) continue;   // way above screen, keep flying
+    if (shell.y < -600) continue;   // way above screen, keep flying
 
     // castle hits (either castle -- you CAN shell yourself)
     for (let i = 0; i < 2; i++) {
@@ -230,10 +251,12 @@ function stepExplosion() {
       return;
     }
     message = "DIRECT HIT ON " + victim.name + "!";
-  } else {
-    crater(e.x, e.y, CRATER_R);
-    message = "";
+    state = "pause";
+    pauseTimer = 130;   // hold the hit message ~2 seconds
+    return;
   }
+  crater(e.x, e.y, CRATER_R);
+  message = "";
   nextTurn();
 }
 
@@ -256,7 +279,7 @@ function aiTakeTurn() {
   } else {
     // bracketing: landed short (impact right of target) -> more power
     angle = me.lastAngle + (Math.random() * 2 - 1) * 3;
-    power = ai.lastPower + (ai.lastImpactX - targetX) * 0.22
+    power = ai.lastPower + (ai.lastImpactX - targetX) * 0.15
           + (Math.random() * 2 - 1) * ai.err;
   }
   angle = Math.max(20, Math.min(85, Math.round(angle)));
@@ -336,22 +359,27 @@ const FONT = {
   "_":[0x00,0x00,0x00,0x00,0x00,0x00,0x1F], "/":[0x01,0x01,0x02,0x04,0x08,0x10,0x10],
 };
 
+// x,y are game coords; glyphs render on the 560x384 text overlay, where px is
+// the glyph pixel size (px=1 is the small in-game text, px=4 the title logo)
+const TXF = 560 / W;   // game coord -> overlay coord
 function drawText(s, x, y, color, px) {
   px = px || 1;
-  ctx.fillStyle = color || C.white;
+  tctx.fillStyle = color || C.white;
   s = s.toUpperCase();
+  const ox = Math.round(x * TXF), oy = Math.round(y * TXF);
   for (let i = 0; i < s.length; i++) {
     const g = FONT[s[i]];
     if (!g) continue;
     for (let r = 0; r < 7; r++) {
       for (let b = 0; b < 5; b++) {
-        if (g[r] & (16 >> b)) ctx.fillRect(x + (i * 6 + b) * px, y + r * px, px, px);
+        if (g[r] & (16 >> b)) tctx.fillRect(ox + (i * 6 + b) * px, oy + r * px, px, px);
       }
     }
   }
 }
 function text(s, x, y, color) { drawText(s, x, y, color, 1); }
-function textCenter(s, y, color) { drawText(s, Math.round((W - s.length * 6) / 2), y, color); }
+function textW(s) { return s.length * 6 / TXF; }   // advance in game px at px=1
+function textCenter(s, y, color) { drawText(s, Math.round((W - textW(s)) / 2), y, color); }
 
 function drawTerrain() {
   ctx.fillStyle = C.green;
@@ -389,7 +417,7 @@ function drawCastle(p) {
   // cannon barrel at last-used angle
   const rad = p.lastAngle * Math.PI / 180;
   ctx.fillStyle = C.white;
-  for (let i = 2; i < 9; i++) {
+  for (let i = 2; i < 12; i++) {
     ctx.fillRect(
       Math.round(x + CASTLE_W / 2 + Math.cos(rad) * i * p.dir),
       Math.round(y - 2 - Math.sin(rad) * i), 1, 1);
@@ -398,31 +426,31 @@ function drawCastle(p) {
 
 function drawHUD() {
   const p1 = players[0], p2 = players[1];
-  text("P1 " + "#".repeat(p1.hp), 4, 2, p1.color);
+  text("P1 " + "#".repeat(p1.hp), 4, 4, p1.color);
   const hp2 = "#".repeat(p2.hp) + " " + (mode === 1 ? "CPU" : "P2");
-  text(hp2, W - 4 - hp2.length * 6, 2, p2.color);
+  text(hp2, W - 4 - textW(hp2), 4, p2.color);
   const w = wind === 0 ? "WIND: CALM"
     : "WIND: " + (wind < 0 ? "<".repeat(Math.min(4, Math.ceil(-wind / 3))) : "") + " " + Math.abs(wind) + " "
       + (wind > 0 ? ">".repeat(Math.min(4, Math.ceil(wind / 3))) : "");
-  textCenter(w, 2, C.blue);
+  textCenter(w, 4, C.blue);
 }
 
 function drawPrompt() {
   const p = players[cur];
   const blink = Math.floor(frame / 20) % 2 === 0 ? "_" : " ";
   if (mode === 1 && cur === 1) {
-    textCenter("COMPUTER IS AIMING...", 12, p.color);
+    textCenter("COMPUTER IS AIMING...", 16, p.color);
   } else if (inputPhase === "angle") {
-    text(p.name + "  ANGLE? " + inputStr + blink, 4, 12, p.color);
+    text(p.name + "  ANGLE? " + inputStr + blink, 4, 16, p.color);
   } else {
-    text(p.name + "  ANGLE " + pendingAngle + "  POWER? " + inputStr + blink, 4, 12, p.color);
+    text(p.name + "  ANGLE " + pendingAngle + "  POWER? " + inputStr + blink, 4, 16, p.color);
   }
-  if (message) textCenter(message, 22, C.white);
+  if (message) textCenter(message, 28, C.white);
 }
 
 function drawExplosion() {
   const e = explosion;
-  const r = Math.min(12, 1 + e.frame * 0.6);
+  const r = Math.min(16, 1 + e.frame * 0.9);
   ctx.fillStyle = e.frame % 4 < 2 ? C.orange : C.white;
   ctx.beginPath();
   ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
@@ -436,21 +464,21 @@ function drawTitle() {
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.fillRect(0, 0, W, H);
   const big = "C A S T L I N G";
-  drawText(big, Math.round((W - big.length * 12) / 2), 40, C.white, 2);
-  textCenter("* * * * * * * * * * * * * * *", 70, C.violet);
-  textCenter("DESTROY THE ENEMY CASTLE", 86, C.green);
-  textCenter("1) ONE PLAYER VS COMPUTER", 108, C.orange);
-  textCenter("2) TWO PLAYERS", 120, C.orange);
-  textCenter("SET ANGLE + POWER. MIND THE WIND.", 142, C.blue);
+  drawText(big, Math.round((W - big.length * 24 / TXF) / 2), 60, C.white, 4);
+  textCenter("* * * * * * * * * * * * * * *", 105, C.violet);
+  textCenter("DESTROY THE ENEMY CASTLE", 128, C.green);
+  textCenter("1) ONE PLAYER VS COMPUTER", 160, C.orange);
+  textCenter("2) TWO PLAYERS", 178, C.orange);
+  textCenter("SET ANGLE + POWER. MIND THE WIND.", 210, C.blue);
 }
 
 function drawDiff() {
   ctx.fillStyle = C.black;
   ctx.fillRect(0, 0, W, H);
-  textCenter("SELECT DIFFICULTY", 60, C.white);
-  textCenter("1) EASY", 84, C.green);
-  textCenter("2) NORMAL", 96, C.orange);
-  textCenter("3) HARD", 108, C.violet);
+  textCenter("SELECT DIFFICULTY", 90, C.white);
+  textCenter("1) EASY", 126, C.green);
+  textCenter("2) NORMAL", 144, C.orange);
+  textCenter("3) HARD", 162, C.violet);
 }
 
 function drawGame() {
@@ -462,6 +490,7 @@ function drawGame() {
   players.forEach(drawCastle);
   drawHUD();
   if (state === "aim") drawPrompt();
+  if (state === "pause" && message) textCenter(message, 28, C.white);
   if (shell) {
     ctx.fillStyle = C.white;
     ctx.fillRect(Math.round(shell.x) - 1, Math.round(shell.y) - 1, 2, 2);
@@ -469,10 +498,10 @@ function drawGame() {
   if (explosion) drawExplosion();
   if (state === "gameover") {
     ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, 60, W, 60);
-    textCenter(players[1 - winner].name + "'S CASTLE HAS FALLEN!", 74, C.orange);
-    textCenter(players[winner].name + " IS VICTORIOUS!", 90, C.white);
-    textCenter("PRESS ENTER", 106, C.blue);
+    ctx.fillRect(0, 96, W, 72);
+    textCenter(players[1 - winner].name + "'S CASTLE HAS FALLEN!", 112, C.orange);
+    textCenter(players[winner].name + " IS VICTORIOUS!", 130, C.white);
+    textCenter("PRESS ENTER", 148, C.blue);
   }
 }
 
@@ -480,8 +509,10 @@ function drawGame() {
 genTerrain();   // backdrop for the title screen
 function loop() {
   frame++;
+  tctx.clearRect(0, 0, tcv.width, tcv.height);
   if (state === "flight" && shell) stepFlight();
   if (state === "explode" && explosion) stepExplosion();
+  if (state === "pause" && --pauseTimer <= 0) nextTurn();
   if (state === "aim" && mode === 1 && cur === 1) {
     if (ai.think > 0) ai.think--;
     else aiTakeTurn();
