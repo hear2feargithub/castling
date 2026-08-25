@@ -152,9 +152,9 @@ function fanfare() {
 // ---------- terrain ----------
 // harder CPU also means more dramatic mountains between the castles
 const TERRAIN = {
-  easy:   { disp: 75,  decay: 0.55, min: 22, max: 160, e0: 40, e1: 80 },
-  normal: { disp: 112, decay: 0.58, min: 22, max: 200, e0: 40, e1: 90 },
-  hard:   { disp: 155, decay: 0.62, min: 50, max: 215, e0: 70, e1: 110 },
+  easy:   { disp: 75,  decay: 0.55, min: 22, max: 180, e0: 40, e1: 80 },
+  normal: { disp: 112, decay: 0.58, min: 22, max: 235, e0: 40, e1: 90 },
+  hard:   { disp: 155, decay: 0.62, min: 50, max: 250, e0: 70, e1: 110 },
 };
 let terra = TERRAIN.normal;   // 2-player games always use normal
 
@@ -582,6 +582,10 @@ function drawTitle() {
   ctx.fillStyle = C.black;
   ctx.fillRect(0, 0, W, H);
   drawTerrain();
+  // decorative castles on the backdrop, dimmed with the terrain
+  [{ x: 12, color: C.violet, dir: 1 }, { x: W - 12 - CASTLE_W, color: C.orange, dir: -1 }].forEach(c => {
+    drawCastle({ x: c.x, topY: surfaceY(c.x + CASTLE_W / 2) - CASTLE_H, hp: 3, color: c.color, dir: c.dir, lastAngle: 45 });
+  });
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.fillRect(0, 0, W, H);
   const big = "C A S T L I N G";
