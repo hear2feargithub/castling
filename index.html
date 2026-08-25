@@ -150,12 +150,24 @@ function fanfare() {
 }
 
 // ---------- title music: a looping square+triangle chiptune in A minor ----------
-const MELODY = [   // 32 eighth-note steps, 0 = rest
+// two 32-step verses (eighth notes, 0 = rest), played A then B, then looped.
+// verse A: steady quarter-note bass. verse B: syncopated melody over a
+// driving octave-bounce bass for a different beat.
+const MELODY = [
+  // verse A
   440, 0, 523, 659,  880, 784, 659, 523,  587, 659, 698, 659,  587, 523, 494, 392,
   440, 0, 523, 659,  880, 784, 659, 523,  587, 698, 659, 587,  523, 494, 440, 0,
+  // verse B
+  659, 659, 587, 523,  494, 0, 494, 0,    523, 587, 659, 784,  880, 0, 659, 0,
+  698, 698, 659, 587,  659, 0, 523, 0,    494, 523, 587, 494,  440, 0, 440, 0,
 ];
-const BASS = [     // one note per quarter (2 steps)
-  110, 110, 110, 110,  87.3, 87.3, 98, 98,  110, 110, 110, 110,  87.3, 98, 110, 110,
+const BASS = [   // per step, 0 = rest
+  // verse A: quarters
+  110, 0, 110, 0,  110, 0, 110, 0,  87.3, 0, 87.3, 0,  98, 0, 98, 0,
+  110, 0, 110, 0,  110, 0, 110, 0,  87.3, 0, 98, 0,    110, 0, 110, 0,
+  // verse B: driving octave bounce on every eighth
+  110, 220, 110, 220,  110, 220, 110, 220,  87.3, 174.6, 87.3, 174.6,  98, 196, 98, 196,
+  87.3, 174.6, 87.3, 174.6,  110, 220, 110, 220,  98, 196, 98, 196,  110, 220, 110, 220,
 ];
 const MUSIC_STEP = 0.21;
 let music = null;
@@ -188,7 +200,7 @@ function tickMusic() {   // schedule a little ahead of the playhead each frame
   while (music.next < ac.currentTime + 0.4) {
     const i = music.step % MELODY.length;
     if (MELODY[i]) musicNote(MELODY[i], music.next, MUSIC_STEP * 0.9, 0.05, "square");
-    if (i % 2 === 0 && BASS[i / 2]) musicNote(BASS[i / 2], music.next, MUSIC_STEP * 1.8, 0.07, "triangle");
+    if (BASS[i]) musicNote(BASS[i], music.next, MUSIC_STEP * 1.5, 0.065, "triangle");
     music.step++;
     music.next += MUSIC_STEP;
   }
