@@ -225,7 +225,12 @@ function beginTurn() {
   if (windTimer <= 0) {
     wind = Math.round((Math.random() * 2 - 1) * 10);
     windTimer = 4;
-    if (turnNum > 1) message = "THE WIND SHIFTS!";
+    if (turnNum > 1) {
+      message = "THE WIND SHIFTS!";
+      // two-note chime so the shift is heard as well as seen
+      beep(880, 0.12, 0.09, null, 0, "triangle");
+      beep(1175, 0.3, 0.09, null, 0.13, "triangle");
+    }
   }
   windTimer--;
   inputPhase = "angle";
