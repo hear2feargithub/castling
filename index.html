@@ -221,10 +221,10 @@ function startGame() {
 
 function beginTurn() {
   turnNum++;
-  // wind holds for 6 turns (3 shots per player) before re-rolling
+  // wind holds for 4 turns (2 shots per player) before re-rolling
   if (windTimer <= 0) {
     wind = Math.round((Math.random() * 2 - 1) * 10);
-    windTimer = 6;
+    windTimer = 4;
     if (turnNum > 1) message = "THE WIND SHIFTS!";
   }
   windTimer--;
