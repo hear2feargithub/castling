@@ -151,9 +151,9 @@ function fanfare() {
 // ---------- terrain ----------
 // harder CPU also means more dramatic mountains between the castles
 const TERRAIN = {
-  easy:   { disp: 75,  decay: 0.55, min: 22, max: 170, e0: 45, e1: 90 },
-  normal: { disp: 112, decay: 0.58, min: 22, max: 225, e0: 45, e1: 105 },
-  hard:   { disp: 155, decay: 0.62, min: 50, max: 240, e0: 90, e1: 130 },
+  easy:   { disp: 75,  decay: 0.55, min: 22, max: 160, e0: 40, e1: 80 },
+  normal: { disp: 112, decay: 0.58, min: 22, max: 200, e0: 40, e1: 90 },
+  hard:   { disp: 155, decay: 0.62, min: 50, max: 215, e0: 70, e1: 110 },
 };
 let terra = TERRAIN.normal;   // 2-player games always use normal
 
@@ -173,8 +173,9 @@ function genTerrain() {
   // flat pads for the castles; elevation gets an extra random offset so the
   // two sides rarely sit at similar heights
   const PAD = 36;
-  const padL = Math.max(30, Math.min(210, h[18] + (Math.random() * 2 - 1) * 40));
-  const padR = Math.max(30, Math.min(210, h[W - 19] + (Math.random() * 2 - 1) * 40));
+  // castles never sit above ~half screen height, so shot arcs stay visible
+  const padL = Math.max(30, Math.min(145, h[18] + (Math.random() * 2 - 1) * 40));
+  const padR = Math.max(30, Math.min(145, h[W - 19] + (Math.random() * 2 - 1) * 40));
   for (let i = 0; i <= PAD; i++) h[i] = padL;
   for (let i = W - 1 - PAD; i < W; i++) h[i] = padR;
   // smooth the pad shoulders a little
