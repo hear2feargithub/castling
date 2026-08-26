@@ -91,6 +91,7 @@ let messageTimer = 0;         // auto-clear countdown for timed messages (wind s
 let windTimer = 0;            // turns left before the wind re-rolls
 let turnNum = 0;              // turn counter within the current round
 let bigShift = false;         // next wind re-roll must change by 5+ (set by a hit)
+let fireworks = [];           // victory-screen rockets and bursts
 
 const ai = { err: 18, err0: 18, lastPower: 0, lastImpactX: null, think: 0 };
 
@@ -276,6 +277,7 @@ function startGame() {
   windTimer = 0;
   turnNum = 0;
   bigShift = false;
+  fireworks = [];
   beginTurn();
   state = "aim";
 }
@@ -672,6 +674,57 @@ function drawExplosion() {
   ctx.fill();
 }
 
+// ---------- victory fireworks ----------
+function updateFireworks() {
+  const wc = players[winner];
+  if (frame % 45 === 0 && fireworks.length < 6) {
+    fireworks.push({
+      x: wc.x + CASTLE_W / 2, y: wc.topY,
+      vx: (Math.random() * 2 - 1) * 60, vy: -(120 + Math.random() * 80),
+      fuse: 0.6 + Math.random() * 0.5, age: 0, parts: null,
+      color: [C.violet, C.orange, C.blue, C.green, C.white][Math.floor(Math.random() * 5)],
+    });
+  }
+  const dt = 1 / 60;
+  for (const f of fireworks) {
+    f.age += dt;
+    if (!f.parts) {                      // rocket rising
+      f.vy += 60 * dt;
+      f.x += f.vx * dt; f.y += f.vy * dt;
+      if (f.age >= f.fuse) {             // burst
+        f.parts = [];
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * Math.PI * 2, s = 25 + Math.random() * 75;
+          f.parts.push({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.8 + Math.random() * 0.6 });
+        }
+        beep(200, 0.15, 0.05, 60);       // soft pop
+      }
+    } else {                             // sparks falling
+      for (const p of f.parts) {
+        p.life -= dt;
+        p.vy += 50 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+      }
+      f.parts = f.parts.filter(p => p.life > 0);
+    }
+  }
+  fireworks = fireworks.filter(f => !f.parts || f.parts.length);
+}
+
+function drawFireworks() {
+  for (const f of fireworks) {
+    ctx.fillStyle = f.color;
+    if (!f.parts) {
+      ctx.fillRect(Math.round(f.x), Math.round(f.y), 2, 2);
+    } else {
+      for (const p of f.parts) {
+        if (p.life < 0.3 && Math.floor(frame / 3) % 2) continue;   // flicker out
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+      }
+    }
+  }
+}
+
 function drawTitle() {
   ctx.fillStyle = C.black;
   ctx.fillRect(0, 0, W, H);
@@ -717,10 +770,12 @@ function drawGame() {
   }
   if (explosion) drawExplosion();
   if (state === "gameover") {
+    drawFireworks();
     ctx.fillStyle = "rgba(0,0,0,0.6)";
     ctx.fillRect(0, 88, W, 92);
     textCenter(players[1 - winner].name + "'S CASTLE HAS FALLEN!", 96, C.orange);
-    textCenter(players[winner].name + " IS VICTORIOUS!", 114, C.white);
+    textCenter(players[winner].name + " IS VICTORIOUS!", 114,
+               Math.floor(frame / 8) % 2 ? C.white : players[winner].color);
     textCenter("SCORE  P1 " + scores[0] + " - " + scores[1] + " " + (mode === 1 ? "CPU" : "P2"), 136, C.green);
     textCenter("ENTER = NEXT ROUND    T = MENU", 158, C.blue);
   }
@@ -742,6 +797,7 @@ function loop() {
   if (state === "flight" && shell) stepFlight();
   if (state === "explode" && explosion) stepExplosion();
   if (state === "pause" && --pauseTimer <= 0) nextTurn();
+  if (state === "gameover") updateFireworks();
   if (messageTimer > 0 && --messageTimer === 0) message = "";
   if (state === "aim" && mode === 1 && cur === 1) {
     if (ai.think > 0) ai.think--;
